@@ -16,3 +16,8 @@ Outbox/
 
 
 build/
+.env
+.env.*
+!.env.example
+ai-*.new
+custom-api.txt

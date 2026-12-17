@@ -49,6 +49,21 @@ def start():
     except Exception as error:
         messagebox.showerror('Проверьте настройки',str(error))
 
+def custom_api():
+    from tkinter import simpledialog
+    from ai_provider import endpoint,PROVIDERS
+    target=configure.DATA/'custom-api.txt'
+    old=target.read_text('utf8') if target.exists() else PROVIDERS['custom'][0]
+    raw=simpledialog.askstring('Custom API','Base URL без ключа и /chat/completions',initialvalue=old,parent=window)
+    if raw is None: return
+    try:
+        url=endpoint(raw)
+        target.parent.mkdir(exist_ok=True,parents=True)
+        target.write_text(url,'utf8')
+        messagebox.showinfo('Custom API','Обновите Safari и выберите Custom API. Ключ задаётся отдельно для каждого адреса.')
+    except (ValueError,OSError):
+        messagebox.showerror('Custom API','Укажите HTTPS Base URL без пароля, параметров и токена. HTTP допустим только на localhost.')
+
 import os
 if __name__ == '__main__':
     if '--stop' in sys.argv:
@@ -75,5 +90,6 @@ if __name__ == '__main__':
     status = tk.StringVar(value='Сервер запущен' if any(processes(['server.py'])) else 'Сервер остановлен')
     ttk.Button(frame,text='Остановить сервер',command=lambda:(stop(),status.set('Сервер остановлен'))).pack(fill='x')
     ttk.Label(frame,textvariable=status).pack(anchor='w',pady=(14,0))
+    ttk.Button(frame,text='Адрес Custom API…',command=custom_api).pack(fill='x',pady=(10,0))
     window.mainloop()
 

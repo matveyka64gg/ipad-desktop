@@ -6,6 +6,7 @@ import uvicorn
 from control import C,ROOT,ALLOWED,POWER,execute,log,metrics,DIR,unavailable
 from transfer import files
 import pair,enhance,deck
+from assistant_ai import Assistant
 from collections import deque
 history=deque(maxlen=45)
 
@@ -16,7 +17,7 @@ state={}
 ASSETS=('dusk.webp','latin550.woff2','latin720.woff2','cyrillic550.woff2','cyrillic720.woff2','icon.png')
 THEME_NAMES='neko snow rtx mini'.split()
 ASSETS+=tuple(name+'.webp' for name in THEME_NAMES)
-PUBLIC={'/','/studio.js','/skins.css','/login','/ui.js','/ui.css'}|{'/assets/'+s for s in ASSETS}
+PUBLIC={'/ai.js','/ai-markdown.js','/ai.css','/','/studio.js','/skins.css','/login','/ui.js','/ui.css'}|{'/assets/'+s for s in ASSETS}
 async def sample():
     while True:
         try:
@@ -64,6 +65,18 @@ def asset(name:str):
     if name not in ASSETS: raise HTTPException(404)
     return FileResponse(ROOT/'assets'/name)
 
+assistant=Assistant(state,sid,valid)
+assistant.register(app)
+
+@app.get('/ai.js')
+def ai_script(): return FileResponse(ROOT/'ai.js',media_type='application/javascript')
+
+@app.get('/ai-markdown.js')
+def ai_markdown(): return FileResponse(ROOT/'ai-markdown.js',media_type='application/javascript')
+
+@app.get('/ai.css')
+def ai_styles(): return FileResponse(ROOT/'ai.css',media_type='text/css')
+
 @app.get('/mixer')
 def mixer():
     try: return enhance.mixer()
@@ -103,6 +116,7 @@ async def login(r:Request):
     if now>exp or not secrets.compare_digest(expected.encode(),pin.encode()): raise HTTPException(403,'Неверный или просроченный код')
     pair.ticket.unlink()
     deck.revoke()
+    assistant.reset()
     sessions.clear()
     token=secrets.token_urlsafe(32)
     sessions[hashlib.sha256(token.encode()).digest()]=(r.client.host,now+86400)
@@ -114,6 +128,7 @@ async def login(r:Request):
 @app.post('/logout')
 async def logout(r:Request):
     deck.revoke()
+    assistant.reset()
     sessions.pop(sid(r),None)
     return {'ok':True}
 

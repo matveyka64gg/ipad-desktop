@@ -23,7 +23,7 @@ shutil.copytree(Path(sys.prefix)/'Lib/site-packages',runtime/'Lib/site-packages'
 (runtime/'python314._pth').write_text('.\nLib\nDLLs\nLib\\site-packages\n..\nimport site\n')
 (runtime/'sitecustomize.py').write_text('import sys\nsys.dont_write_bytecode=True\n')
 shutil.copytree('assets',stage/'assets')
-for pattern in ['*.py','*.css','*.js','index.html','*-LICENSE.txt','README.md','Network.ps1','Stop.ps1','Autostart.ps1','preview.png','requirements.txt']:
+for pattern in ['*.py','*.css','*.js','index.html','*-LICENSE.txt','README.md','.env.example','Network.ps1','Stop.ps1','Autostart.ps1','preview.png','requirements.txt']:
     for f in root.glob(pattern):
         if f.name != 'build.py':
             shutil.copy(f,stage)

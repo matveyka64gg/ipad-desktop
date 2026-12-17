@@ -74,6 +74,7 @@ function ask(title,desc,fn,action='Подтвердить',danger=false){
  show('ask',title,'<p>'+esc(desc)+'</p><div class="actions"><button data-do="cancel">Отмена</button><button class="primary '+(danger?'red':'')+'" data-do="confirm">'+esc(action)+'</button></div>')
 }
 function disconnect(){
+ window.panelAI?.reset()
  alive=false;session++;clearTimeout(retry);ws?.close();ws=null;connected=false;state={};finish=paused=0;hadTimer=false
  closeSheet();$('main').hidden=true;$('#view').replaceChildren();$('#gate').hidden=false
 }
@@ -133,7 +134,7 @@ async function boot(afterLogin=false){
   routines=routines.filter(r=>r.steps.length)
   session++;alive=true
   $('#gate').hidden=true;$('#loginError').textContent='';$('main').hidden=false;$('#toast').hidden=true
-  draw(0);connect()
+  draw(0);connect();window.panelAI?.init()
   const seq=session
   loadDeck(seq).then(()=>{
    if(!alive||session!==seq)return
@@ -205,8 +206,10 @@ function files(){
  return '<div class="panel transfer"><div class="line"><h2>Обмен файлами</h2><button class="icon" aria-label="Обновить файлы" data-do="refresh">'+svg('refresh-cw')+'</button></div><label class="send">'+svg('upload')+'Отправить на ПК <small>до 512 МБ</small><input id="upload" hidden type="file" multiple></label><div id="progress"></div><div id="list"></div></div>'
 }
 function draw(i){
+ const previous=page
  page=i;set('#title',pages[i][1])
  all('nav button').forEach(b=>b.setAttribute('aria-current',i===Number(b.dataset.page)?'page':'false'))
+ if(i===10)return window.panelAI.enter(previous)
  const view=$('#view')
  view.className=i?(i===3?'other system':'other'):'home'
  let lead='',after=''
@@ -281,6 +284,7 @@ function tick(){
  }
 }
 function refresh(){
+ window.panelAI?.readings()
  tick()
  if(page===9)padTime()
  if(!page){
@@ -313,7 +317,7 @@ function refresh(){
 function statBody(){
  const s=state,t=s.up||0
  const row=(key,value)=>'<div class="datum"><span>'+esc(key)+'</span><strong>'+esc(value)+'</strong></div>'
- return row('Время работы',Math.floor(t/86400)+' д '+Math.floor(t/3600)%24+' ч '+Math.floor(t/60)%60+' мин')+
+ return (window.panelAI?.stats()||'')+row('Время работы',Math.floor(t/86400)+' д '+Math.floor(t/3600)%24+' ч '+Math.floor(t/60)%60+' мин')+
  row('Процессор',s.processor||'—')+row('Видеокарта',s.gpuName||'—')+
  row('Видеопамять',s.vtotal?s.vused+' / '+s.vtotal+' МБ':'—')+row('Память',s.memory?s.used+' / '+s.memory+' ГБ':'—')+
  (s.disks||[]).map(d=>'<div class="disk '+(d.used>90?'warn':'')+'">'+row('Диск '+d.name,'Свободно '+d.free+' из '+d.total+' ГБ')+'<div><i style="width:'+d.used+'%"></i></div></div>').join('')+
@@ -512,7 +516,7 @@ async function runScene(i){
 }
 function settings(){
  show('settings','Настройки',label('palette','class="soft wide" data-do="themes"','Темы · '+skinList[skinKey][0])+
- '<div class="options">'+label('layout-grid','data-do="edit"','Быстрый доступ')+label('activity','data-do="stats"','Сведения о ПК')+label('layers-3','data-do="scenes"','Сценарии')+label('log-out','data-do="exit"','Выйти на iPad')+'</div><p>ipad desktop &nbsp; / &nbsp; 1.0 · Темы и расположение кнопок хранятся на iPad.</p>')
+ '<div class="options">'+(window.panelAI?.settings()||'')+label('layout-grid','data-do="edit"','Быстрый доступ')+label('activity','data-do="stats"','Сведения о ПК')+label('layers-3','data-do="scenes"','Сценарии')+label('log-out','data-do="exit"','Выйти на iPad')+'</div><p>ipad desktop &nbsp; / &nbsp; 1.1 · Темы и расположение кнопок хранятся на iPad.</p>')
 }
 function search(){
  show('search','Найти команду','<input id="query" placeholder="Например, скриншот" type="search"><div class="results"></div>')

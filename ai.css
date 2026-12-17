@@ -1,0 +1,95 @@
+/* Assistant uses the active skin, including custom photographs and light palettes. */
+@media(min-width:716px){
+ aside .brand{min-height:clamp(52px,9dvh,104px)}
+ aside nav{gap:clamp(2px,.48dvh,8px);margin-top:2px}
+ aside nav button,aside .tail button{height:clamp(42px,6.05dvh,62px);min-height:42px}
+ aside .tail{padding-top:5px}
+}
+#aiNav.aiOn:after{content:'';height:7px;width:7px;border-radius:50%;background:var(--second);position:absolute;right:9px}
+#aiNav.aiBusy:after{animation:aiPulse .7s infinite alternate}
+#workspace:has(.aiView){display:flex;flex-direction:column;overflow:hidden;min-height:0;padding-bottom:14px}
+#workspace:has(.aiView)>header{flex:none}
+.aiView{display:flex;flex-direction:column;flex:1;min-height:0;gap:12px}
+.aiHead,.aiRow,.aiWho,.aiTools,.aiPerson,.aiMeters,#aiAttach{display:flex;align-items:center;gap:9px}
+.aiIcon{height:44px;width:44px;background:var(--wash);color:var(--accent);flex:none}
+.aiWho{margin-right:auto;min-width:0;text-align:left;justify-content:flex-start}
+.aiWho>span:nth-child(2){overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.aiWho small,.aiPerson small{display:block;font-size:12px}
+.aiAvatar{display:inline-grid;place-items:center;background:linear-gradient(145deg,color-mix(in srgb,var(--person) 26%,var(--panel)),var(--panel));box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--person) 36%,transparent);width:44px;height:44px;border-radius:16px;font-size:24px;color:var(--person);flex:none}
+#aiFeed{flex:1;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;min-height:0;scrollbar-width:thin;padding:6px 3px 12px;overflow-wrap:anywhere}
+.aiEmpty,.aiHero{text-align:center;display:flex;align-items:center;justify-content:center;flex-direction:column}
+.aiEmpty{flex:1;padding:26px;gap:15px;background:radial-gradient(ellipse at 50% 25%,var(--wash),transparent 64%),var(--panel)}
+.aiEmpty .aiAvatar,.aiAura .aiAvatar{width:68px;height:68px;font-size:38px;border-radius:26px;box-shadow:0 8px 45px color-mix(in srgb,var(--person) 23%,transparent),inset 0 0 0 1px var(--edge)}
+.aiEmpty p{max-width:390px;margin:0}
+.aiHero{position:relative;overflow:hidden;background:radial-gradient(ellipse at 30% -12%,var(--wash),transparent 76%),linear-gradient(130deg,var(--panel),var(--wash2));border-radius:var(--round);border:1px solid var(--edge);padding:clamp(15px,3.6dvh,54px) 10px;isolation:isolate}
+.aiHero:before,.aiHero:after{position:absolute;z-index:-1;content:'';width:86%;height:100%;border-radius:50%;border:1px solid var(--line);box-shadow:0 0 0 15px var(--line),0 0 0 33px var(--wash2),0 0 0 52px var(--line);opacity:.55;transform:rotate(-24deg);left:-42%;top:53%}
+.aiHero:after{transform:rotate(28deg);left:65%;top:-70%}
+.aiHero h2{font-size:clamp(23px,3.1vw,44px);letter-spacing:-1px;margin-top:13px}
+.aiHero p{margin:3px 0 14px}
+.aiMeters button{background:var(--panel);font-size:13px;gap:8px;border:1px solid var(--line);padding:0 15px;color:var(--sub)}
+.aiMeters b{color:var(--accent)}
+.aiMeters button:nth-child(2) b{color:var(--second)}
+.aiMeters button:last-child b{color:var(--third)}
+.aiSuggestions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:12px}
+.aiSuggestions button,.aiProposal{padding:14px 18px;justify-content:flex-start;text-align:left;border:1px solid var(--line);background:var(--panel)}
+.aiSuggestions svg,.aiProposal{color:var(--accent)}
+.aiCompose.panel{padding:8px 10px;background:var(--panel);border-radius:var(--round);border:1px solid var(--edge);flex:none}
+.aiCompose:focus-within{border-color:var(--accent)}
+.aiCompose textarea#aiInput{flex:1;min-width:0;resize:none;border:none;outline:none;padding:11px 0;line-height:22px;background:transparent;color:var(--fg);max-height:120px}
+.aiCompose .aiIcon{background:none}
+#aiSend{background:var(--accent);color:var(--ink);width:46px;border-radius:15px}
+#aiAttach:not(:empty){padding:5px}
+#aiAttach img{max-width:34%;height:78px;object-fit:contain;border-radius:10px}
+#aiAttach .aiIcon{margin-left:auto}
+.aiQ{width:fit-content;max-width:86%;margin:10px 0 20px auto;background:var(--highlight);border-radius:21px 21px 5px 21px;padding:13px 17px;white-space:pre-wrap}
+.aiReply{display:flex;align-items:flex-start;gap:12px;margin:0 0 20px}
+.aiBody{flex:1;min-width:0;padding-top:2px;line-height:1.63}
+.aiText p,.aiText li{color:var(--fg);font-size:15px;line-height:1.66;margin:7px 0;user-select:text;-webkit-user-select:text}
+.aiText{overflow-x:auto;max-width:100%}
+.aiText:has(+.aiDots){white-space:pre-wrap}
+.aiText h1,.aiText h2,.aiText h3{font-size:18px;margin:14px 0 7px}
+.aiText pre{background:#12111d;color:#edeaff;border-radius:15px;padding:16px;overflow-x:auto;font:14px/1.55 Consolas,monospace}
+.aiText table{border-collapse:collapse}
+.aiText td,.aiText th{padding:6px;border:1px solid var(--edge)}
+.aiText :is(.hljs-keyword,.hljs-literal,.hljs-tag){color:#db9efe}
+.aiText :is(.hljs-string,.hljs-number,.hljs-attr){color:#71e8bd}
+.aiText .hljs-comment{color:#a6adc2}
+.aiText :is(.hljs-title,.hljs-built_in){color:#85cfff}
+.aiReads{font-size:13px;color:var(--accent)}
+.aiTools button{background:none;color:var(--sub)}
+.aiTools svg{width:18px}
+.aiWarn{color:var(--fg);border-left:3px solid #ff9274;padding-left:11px}
+.aiProposal{margin-top:8px;width:100%}
+.aiDots i{display:inline-block;width:7px;height:7px;background:var(--accent);border-radius:50%;margin:7px 4px 0 0;animation:aiPulse .6s infinite alternate}
+.aiDots i:nth-child(2){animation-delay:.14s}
+.aiDots i:last-child{animation-delay:.28s}
+.aiAura .drift{animation:aiFloat 3s ease-in-out infinite alternate}
+.aiAura .pulse{animation:aiPulse 1s ease-in-out infinite alternate}
+.aiAura .bounce{animation:aiFloat 1.1s ease-in-out infinite alternate}
+@keyframes aiPulse{to{opacity:.6;transform:scale(.86)}}
+@keyframes aiFloat{to{transform:translateY(-5px) rotate(-4deg)}}
+.aiPrefs{display:grid;gap:13px;min-width:0}
+.aiPrefs p{margin:0;font-size:13px}
+.aiPrefs select,.aiPrefs #aiKey{display:block;width:100%;margin-top:6px;background:var(--rail);color:var(--fg);font:inherit;font-size:16px;padding:12px;border-radius:12px;border:1px solid var(--edge)}
+.aiPrefs .soft,.aiEmpty .primary,.aiRow .soft{padding:10px 14px}
+.aiSwitch,.aiPerson{justify-content:space-between;text-align:left;width:100%;background:var(--wash);padding:11px 14px;min-height:54px}
+.aiSwitch span{flex:none;background:var(--sub);width:45px;height:26px;border-radius:26px;position:relative}
+.aiSwitch span:after{content:'';position:absolute;left:3px;top:3px;width:20px;height:20px;border-radius:50%;background:var(--panel);transition:transform .2s}
+.aiSwitch[aria-checked=true] span{background:var(--accent)}
+.aiSwitch[aria-checked=true] span:after{transform:translateX(19px)}
+.aiPerson{justify-content:flex-start;margin-bottom:9px}
+.aiPerson svg{margin-left:auto}
+.aiHist{padding:10px 0;border-bottom:1px solid var(--line)}
+.aiHist button:first-child{margin-right:auto;text-align:left;overflow-wrap:anywhere}
+#aiResult{color:var(--accent);font-size:14px}
+@media(max-width:715px){
+ .aiView{gap:6px}.aiHead{gap:5px}.aiWho>svg{display:none}.aiWho{font-size:13px;gap:6px}.aiWho small{font-size:10px}
+ .aiAvatar{width:36px;height:36px;font-size:21px}.aiMeters{gap:4px}.aiMeters button{padding:0 7px;font-size:12px;gap:4px}
+ .aiSuggestions button{font-size:12px;padding:10px;gap:6px}.aiSuggestions svg{width:17px}
+ .aiHero p{font-size:13px}.aiCompose.panel{padding:5px}.aiReply{gap:7px}
+}
+
+
+#aiFeed.noTools :is(.aiMeters,.aiSuggestions){display:none}
+.aiPrefs .aiRow input{min-width:0;flex:1}
+.aiPrefs .soft{flex:none}
