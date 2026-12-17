@@ -16,30 +16,46 @@ for row in json.loads((DATA/'startapps.json').read_text('utf-8-sig')):
 def apps_folder():
     return win32com.client.Dispatch('Shell.Application').NameSpace('shell:AppsFolder')
 
-def launch(code):
-    pythoncom.CoInitialize()
-    try:
-        name,appid=catalog[code]
-        folder=apps_folder()
-        item=folder.ParseName(appid)
-        if not item or item.Path.lower()!=appid.lower():
-            raise ValueError('Приложение не найдено в меню «Пуск»')
-        item.InvokeVerb()
-        return 'Открываю '+name
-    finally: pythoncom.CoUninitialize()
-
+# Use the local allowlist here. Shell.Application can block indefinitely.
 def available_apps():
-    pythoncom.CoInitialize()
-    try:
-        folder=apps_folder()
-        found={}
-        for code,(name,appid) in catalog.items():
+    return {code:name for code,(name,_) in catalog.items()}
+
+_launch_lock=threading.Lock()
+LAUNCH_TIMEOUT=8
+
+def launch(code):
+    name,appid=catalog[code]
+    if not _launch_lock.acquire(False):
+        raise ValueError('Меню «Пуск» занято. Попробуйте позже.')
+    deadline=time.monotonic()+LAUNCH_TIMEOUT
+    result=[]
+    done=threading.Event()
+    def worker():
+        try:
+            pythoncom.CoInitializeEx(pythoncom.COINIT_APARTMENTTHREADED)
             try:
-                item=folder.ParseName(appid)
-                if item and item.Path.lower()==appid.lower(): found[code]=name
-            except Exception: continue
-        return found
-    finally: pythoncom.CoUninitialize()
+                item=apps_folder().ParseName(appid)
+                if not item or item.Path.lower()!=appid.lower():
+                    raise ValueError('Приложение не найдено в меню «Пуск»')
+                if time.monotonic()>=deadline: return
+                item.InvokeVerb()
+                result.append('Открываю '+name)
+            finally:
+                item=None
+                pythoncom.CoUninitialize()
+        except Exception as exc:
+            result.append(exc)
+        finally:
+            _launch_lock.release()
+            done.set()
+    try: threading.Thread(target=worker,daemon=True,name='start-menu').start()
+    except Exception:
+        _launch_lock.release()
+        raise
+    if not done.wait(LAUNCH_TIMEOUT) or not result:
+        raise ValueError('Меню «Пуск» не отвечает. Проверьте приложение на ПК.')
+    if isinstance(result[0],Exception): raise result[0]
+    return result[0]
 
 file=DATA/'shortcuts.bin'
 mutex=threading.Lock()

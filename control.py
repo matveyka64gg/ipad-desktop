@@ -110,13 +110,35 @@ def cpu_temp():
             except Exception: continue
     finally: pythoncom.CoUninitialize()
 
+_sensor_time=0
+_sensor_value=None
+_sensor_thread=None
+
+def cached_cpu_temp():
+    # Broken WMI providers must never stall the main telemetry loop.
+    global _sensor_thread,_sensor_time
+    def update():
+        global _sensor_value,_sensor_time
+        try:
+            _sensor_value=cpu_temp()
+        except Exception:
+            _sensor_value=None
+        _sensor_time=time.monotonic()
+    now=time.monotonic()
+    age=now-_sensor_time
+    if (_sensor_thread is None or not _sensor_thread.is_alive()) and (
+            not _sensor_time or age>(10 if _sensor_value is not None else 90)):
+        _sensor_thread=threading.Thread(target=update,daemon=True,name='cpu-temperature')
+        _sensor_thread.start()
+    return _sensor_value if age<30 else None
+
 def metrics():
     import enhance
     gpu,temp,name,vused,vtotal=sensor()
     try: audio=enhance.audio()
     except Exception: audio={}
     return_data=enhance.system_details()
-    return dict(cpu=psutil.cpu_percent(),ram=psutil.virtual_memory().percent,gpu=gpu,gtemp=temp,ctemp=cpu_temp(),
+    return dict(cpu=psutil.cpu_percent(),ram=psutil.virtual_memory().percent,gpu=gpu,gtemp=temp,ctemp=cached_cpu_temp(),
                 clock=datetime.now().strftime('%H:%M'),obs=obs_ready(),gpuName=name,vused=vused,vtotal=vtotal,
                 network=enhance.rate.read(),audio=audio,**return_data,
                 site=listening(18766),processes=sorted(running()))

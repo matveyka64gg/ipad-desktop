@@ -28,8 +28,9 @@ class Studio(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await self.c.post('/login',json={'pin':pair.issue()})).status_code,200)
 
     async def test_catalog(self):
-        with patch('deck.available_apps',return_value={k:v[0] for k,v in deck.catalog.items()}):
+        with patch('deck.apps_folder') as menu:
             d=(await self.c.get('/deck')).json()
+            menu.assert_not_called()
         self.assertEqual(d['apps']['chatgpt'],'ChatGPT')
         self.assertEqual(len(d['apps']),len(deck.catalog))
         with patch('deck.apps_folder') as shell:
@@ -42,6 +43,31 @@ class Studio(unittest.IsolatedAsyncioTestCase):
             self.assertEqual((await self.c.get('/assets/'+name)).status_code,200)
         for k in ['cmd','powershell','C:\\test.exe','own0123456789012345']:
             self.assertEqual((await self.c.post('/action',json={'key':k})).status_code,400)
+
+    async def test_stalled_start_menu(self):
+        import threading
+        from unittest.mock import Mock
+        ready=threading.Event()
+        release=threading.Event()
+        item=Mock(Path=deck.catalog['chatgpt'][1])
+        def blocked(_):
+            ready.set()
+            release.wait(3)
+            return item
+        with patch('deck.apps_folder') as menu,patch.object(deck,'LAUNCH_TIMEOUT',0.15):
+            menu.return_value.ParseName.side_effect=blocked
+            try:
+                r=await self.c.post('/action',json={'key':'chatgpt'})
+                self.assertTrue(ready.is_set())
+                self.assertEqual(r.status_code,400)
+                self.assertEqual((await self.c.get('/deck')).status_code,200)
+                self.assertEqual((await self.c.get('/config')).status_code,200)
+                self.assertEqual((await self.c.get('/snapshot')).status_code,200)
+            finally:
+                release.set()
+                self.assertTrue(deck._launch_lock.acquire(timeout=2))
+                deck._launch_lock.release()
+            item.InvokeVerb.assert_not_called()
 
     async def test_buttons(self):
         base=dict(op='add',type='web',name='Тест',color='mint',icon='star')

@@ -69,8 +69,10 @@ function fillButtons(buttons){
  for(const [k,b] of Object.entries(buttons))dict[k]=[b.icon||'star',b.name,b.color]
 }
 function appKey(name){return Object.keys(deck.apps).find(k=>deck.apps[k]===name)}
-async function loadDeck(){
- deck=await api('/deck')
+async function loadDeck(seq=session){
+ const next=await api('/deck')
+ if(!alive||seq!==session)return
+ deck=next
  padUntil=Date.now()+1000*deck.seconds
  for(const [k,n] of Object.entries(deck.apps)){
   if(k==='chatgpt')continue

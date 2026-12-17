@@ -79,10 +79,19 @@ function disconnect(){
 }
 async function api(path,data,file=false){
  const args=data===undefined?{}:{method:file?'PUT':'POST',headers:{'X-Panel':'1'},body:file?data:JSON.stringify(data)}
- const r=await fetch(path,{...args,cache:'no-store',credentials:'same-origin'})
- if(r.status===401){disconnect();throw Error('Введите код с ПК')}
- if(!r.ok){let msg=await r.json().catch(()=>({}));throw Error(msg.detail||'Ошибка '+r.status)}
- return r.json()
+ const seq=session
+ const limited=['/login','/config','/deck','/snapshot'].includes(path)
+ const controller=new AbortController()
+ const timeout=limited?setTimeout(()=>controller.abort(),7000):null
+ try{
+  const r=await fetch(path,{...args,signal:controller.signal,cache:'no-store',credentials:'same-origin'})
+  if(r.status===401){if(seq===session)disconnect();throw Error('Введите код с ПК')}
+  if(!r.ok){let msg=await r.json().catch(()=>({}));throw Error(msg.detail||'Ошибка '+r.status)}
+  return await r.json()
+ }catch(e){
+  if(controller.signal.aborted)throw Error('ПК долго не отвечает. Обновите страницу.')
+  throw e
+ }finally{clearTimeout(timeout)}
 }
 function status(up){
  connected=up
@@ -114,26 +123,38 @@ function connect(){
  current.onmessage=e=>{if(current===ws&&seq===session)receive(JSON.parse(e.data))}
  current.onclose=()=>{if(current===ws)fallback()}
 }
-async function boot(){
+async function boot(afterLogin=false){
  try{
   conf=await api('/config')
-  await loadDeck()
   conf.games.forEach((name,j)=>dict['game'+j]=['gamepad-2',name,['blue','orange','mint','pink'][j%4]])
   pages[5][2]='steam discord obs recordings record stopRecord '+conf.games.map((_,i)=>'game'+i).join(' ')
   if(!Array.isArray(favorites)||favorites.length!==8)favorites=defaults.slice()
-  for(const [i,k] of favorites.entries())if(!available(k))favorites[i]=defaults.find(x=>!favorites.includes(x))
-  for(const r of routines)r.steps=r.steps.filter(k=>available(k)||k==='pomo')
+  routines=Array.isArray(routines)?routines.filter(r=>Array.isArray(r?.steps)):[]
   routines=routines.filter(r=>r.steps.length)
   session++;alive=true
   $('#gate').hidden=true;$('#loginError').textContent='';$('main').hidden=false;$('#toast').hidden=true
   draw(0);connect()
-  try{const first=await api('/snapshot');if(alive&&first.sample&&!state.sample)receive(first)}catch{}
- }catch(e){disconnect();set('#loginError',e.message==='Введите код с ПК'?'':e.message)}
+  const seq=session
+  loadDeck(seq).then(()=>{
+   if(!alive||session!==seq)return
+   favorites=visibleFavorites()
+   for(const r of routines)r.steps=r.steps.filter(k=>available(k)||k==='pomo')
+   routines=routines.filter(r=>r.steps.length)
+   if([0,2,6,7,8].includes(page))draw(page)
+  }).catch(()=>{if(alive&&session===seq)toast('Список приложений недоступен. Обновите страницу, чтобы повторить.')})
+  api('/snapshot').then(first=>{
+   if(session===seq&&alive&&first.sample&&!state.sample)receive(first)
+  }).catch(()=>{})
+ }catch(e){
+  disconnect()
+  set('#loginError',e.message==='Введите код с ПК'?(afterLogin?'Код принят, но Safari не сохранил сеанс. Проверьте настройки cookie.':''):e.message)
+ }
 }
 $('#login').onsubmit=async e=>{
  e.preventDefault();const b=$('#login button');b.disabled=true
- try{await api('/login',{pin:$('#pin').value});$('#pin').value='';await boot()}
- catch(e){set('#loginError',e.message)}finally{b.disabled=false}
+ b.textContent='Подключение…';set('#loginError','')
+ try{await api('/login',{pin:$('#pin').value});$('#pin').value='';await boot(true)}
+ catch(e){set('#loginError',e.message)}finally{b.disabled=false;b.textContent='Подключить'}
 }
 function glyph(k){
  const [id,,tone]=dict[k]
@@ -163,10 +184,16 @@ function player(){
  '<div class="controls">'+[['prev','skip-back','Предыдущий'],['play','play','Пуск / пауза'],['next','skip-forward','Следующий']].map(([k,i,n])=>'<button class="icon" data-key="'+k+'" aria-label="'+n+'">'+svg(i)+'</button>').join('')+'</div>'+
  '<div class="line volume"><button class="icon" data-key="mute" aria-label="Переключить звук">'+svg('volume-2')+'</button>'+range(0)+'<small>—</small></div></div>'
 }
+// Preserve saved shortcuts while the optional catalog is still loading.
+function visibleFavorites(){
+ const visible=favorites.map(k=>Object.hasOwn(dict,k)&&available(k)?k:null)
+ for(let i=0;i<visible.length;i++)if(!visible[i])visible[i]=defaults.find(k=>!visible.includes(k))
+ return visible
+}
 function home(){
  return '<div class="pair"><div class="panel land hero"><div id="today"></div><div id="clock">--:--</div><button data-do="stats" class="net">'+svg('arrow-down')+'<b id="down">—</b>'+svg('arrow-up')+'<b id="up">—</b> Мбит/с</button></div>'+player()+'</div>'+
  '<div class="meters">'+['cpu','gpu','ram'].map(graph).join('')+'</div>'+
- '<div class="line caption"><h2>Быстрый доступ</h2>'+label('pencil','data-do="edit"','Изменить')+'</div>'+grid(favorites)
+ '<div class="line caption"><h2>Быстрый доступ</h2>'+label('pencil','data-do="edit"','Изменить')+'</div>'+grid(visibleFavorites())
 }
 function banner(id,title,text,act='',btn=''){
  return '<div class="banner panel line">'+svg(id)+'<div><strong>'+esc(title)+'</strong><small>'+esc(text)+'</small></div>'+(act?'<button class="soft" data-do="'+act+'">'+esc(btn)+'</button>':'')+'</div>'
@@ -458,7 +485,7 @@ function choices(){
  if(!editing)b.textContent='Сохранить · '+wanted.length+' / 8'
 }
 function editFavorites(){
- wanted=favorites.slice()
+ wanted=visibleFavorites()
  show('fav','Быстрый доступ','<p>Снимите выбор, затем добавьте новую кнопку. Цифры задают порядок на главной.</p><div id="choices"></div><div class="actions"><button data-do="default">По умолчанию</button><button class="primary" data-do="saveFav">Сохранить</button></div>')
  choices()
 }
