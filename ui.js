@@ -516,7 +516,7 @@ async function runScene(i){
 }
 function settings(){
  show('settings','Настройки',label('palette','class="soft wide" data-do="themes"','Темы · '+skinList[skinKey][0])+
- '<div class="options">'+(window.panelAI?.settings()||'')+label('layout-grid','data-do="edit"','Быстрый доступ')+label('activity','data-do="stats"','Сведения о ПК')+label('layers-3','data-do="scenes"','Сценарии')+label('log-out','data-do="exit"','Выйти на iPad')+'</div><p>ipad desktop &nbsp; / &nbsp; 1.1 · Темы и расположение кнопок хранятся на iPad.</p>')
+ '<div class="options">'+(window.panelAI?.settings()||'')+label('layout-grid','data-do="edit"','Быстрый доступ')+label('activity','data-do="stats"','Сведения о ПК')+label('layers-3','data-do="scenes"','Сценарии')+label('log-out','data-do="exit"','Выйти на iPad')+'</div><p>ipad desktop &nbsp; / &nbsp; 1.1.1 · Темы и расположение кнопок хранятся на iPad.</p>')
 }
 function search(){
  show('search','Найти команду','<input id="query" placeholder="Например, скриншот" type="search"><div class="results"></div>')

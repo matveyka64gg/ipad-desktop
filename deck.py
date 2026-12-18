@@ -2,7 +2,8 @@
 import ctypes, hashlib, json, os, re, secrets, subprocess, sys, threading, time
 from pathlib import Path
 from urllib.parse import urlsplit
-import pythoncom, win32com.client, win32api, win32gui, win32con, win32process, psutil
+import menu_launch
+import win32api, win32gui, win32con, win32process, psutil
 from fastapi import HTTPException
 from control import DATA, ROOT, DIR, log
 import pair
@@ -13,49 +14,12 @@ for row in json.loads((DATA/'startapps.json').read_text('utf-8-sig')):
     code='chatgpt' if title=='ChatGPT' else 'pc'+hashlib.sha256(title.encode()).hexdigest()[:12]
     catalog[code]=(title,row['AppID'])
 
-def apps_folder():
-    return win32com.client.Dispatch('Shell.Application').NameSpace('shell:AppsFolder')
-
 # Use the local allowlist here. Shell.Application can block indefinitely.
 def available_apps():
     return {code:name for code,(name,_) in catalog.items()}
 
-_launch_lock=threading.Lock()
-LAUNCH_TIMEOUT=8
-
 def launch(code):
-    name,appid=catalog[code]
-    if not _launch_lock.acquire(False):
-        raise ValueError('Меню «Пуск» занято. Попробуйте позже.')
-    deadline=time.monotonic()+LAUNCH_TIMEOUT
-    result=[]
-    done=threading.Event()
-    def worker():
-        try:
-            pythoncom.CoInitializeEx(pythoncom.COINIT_APARTMENTTHREADED)
-            try:
-                item=apps_folder().ParseName(appid)
-                if not item or item.Path.lower()!=appid.lower():
-                    raise ValueError('Приложение не найдено в меню «Пуск»')
-                if time.monotonic()>=deadline: return
-                item.InvokeVerb()
-                result.append('Открываю '+name)
-            finally:
-                item=None
-                pythoncom.CoUninitialize()
-        except Exception as exc:
-            result.append(exc)
-        finally:
-            _launch_lock.release()
-            done.set()
-    try: threading.Thread(target=worker,daemon=True,name='start-menu').start()
-    except Exception:
-        _launch_lock.release()
-        raise
-    if not done.wait(LAUNCH_TIMEOUT) or not result:
-        raise ValueError('Меню «Пуск» не отвечает. Проверьте приложение на ПК.')
-    if isinstance(result[0],Exception): raise result[0]
-    return result[0]
+    return menu_launch.launch(*catalog[code])
 
 file=DATA/'shortcuts.bin'
 mutex=threading.Lock()
@@ -211,4 +175,3 @@ def slide(key):
     win32api.keybd_event(vk,0,0,0)
     win32api.keybd_event(vk,0,2,0)
     return 'PowerPoint'
-
