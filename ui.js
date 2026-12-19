@@ -97,7 +97,9 @@ async function api(path,data,file=false){
 function status(up){
  connected=up
  $('#status').classList.toggle('ok',up)
- set('#status',up?'ПК подключён':'Нет связи')
+ const needsRestart=up&&state.build?.restartNeeded
+ $('#status').classList.toggle('restart-needed',!!needsRestart)
+ set('#status',needsRestart?'Нужен перезапуск':up?'ПК подключён':'Нет связи')
 }
 function receive(s){
  const redraw=page===5&&state.obs!==s.obs
@@ -218,9 +220,13 @@ function draw(i){
 
  if(i===4)after=files()
  if(i===5)lead=state.obs?banner('video','OBS подключён','Доступно управление записью'):banner('video','OBS WebSocket выключен','Запись появится после подключения','obsHelp','Как включить')
+ if(i===5)after='<div class="panel mcFeature"><div class="line"><h2>Метки OBS</h2>'+
+  label('circle-dot','data-do="obsMark" class="primary"','Момент!')+label('refresh-cw','data-do="obsMarks"','Обновить')+
+  '</div><div id="obsMarks" aria-live="polite">Загрузка меток…</div></div>'
  if(i===6)lead=timerCard()
  view.innerHTML=i===0?home():i===7?scenes():i===8?library():i===9?remote():i===3?systemPage():lead+grid(pages[i][2].split(' ').filter(available))+after
  if(i===9&&remoteTab===0)bindPad()
+ if(i===5)loadObsMarks()
  if(i===0)skinHome()
  if(i===4){list();$('#upload').onchange=upload}
  if(i===0)all('.volume input').forEach(bindVolume)
@@ -317,7 +323,9 @@ function refresh(){
 function statBody(){
  const s=state,t=s.up||0
  const row=(key,value)=>'<div class="datum"><span>'+esc(key)+'</span><strong>'+esc(value)+'</strong></div>'
- return (window.panelAI?.stats()||'')+row('Время работы',Math.floor(t/86400)+' д '+Math.floor(t/3600)%24+' ч '+Math.floor(t/60)%60+' мин')+
+ const build=s.build
+ return (window.panelAI?.stats()||'')+(build?row('Запущенная сборка',build.running)+
+  row('Сборка на диске',build.onDisk)+(build.restartNeeded?'<p class="mcWarn">Файлы изменились после запуска. Перезапустите iPad Desktop.</p>':''):'')+row('Время работы',Math.floor(t/86400)+' д '+Math.floor(t/3600)%24+' ч '+Math.floor(t/60)%60+' мин')+
  row('Процессор',s.processor||'—')+row('Видеокарта',s.gpuName||'—')+
  row('Видеопамять',s.vtotal?s.vused+' / '+s.vtotal+' МБ':'—')+row('Память',s.memory?s.used+' / '+s.memory+' ГБ':'—')+
  (s.disks||[]).map(d=>'<div class="disk '+(d.used>90?'warn':'')+'">'+row('Диск '+d.name,'Свободно '+d.free+' из '+d.total+' ГБ')+'<div><i style="width:'+d.used+'%"></i></div></div>').join('')+
@@ -353,12 +361,14 @@ async function act(k,value=''){
  await runAction(k,value)
 }
 async function runAction(k,value='',extra={}){
- if(busy.has(k))return
+ if(busy.has(k))throw Error('Команда уже выполняется; повтор не запущен')
  busy.add(k)
  all('[data-key="'+k+'"]').forEach(b=>b.classList.add('busy'))
  try{
   const r=await send(k,value,extra)
-  if(!['play','prev','next','mute','louder','quieter'].includes(k))toast(r.message==='Готово'?dict[k][1]+' · готово':r.message)
+  if(r.message==='Уже выполняется')throw Error('Команда уже выполняется; повтор не запущен')
+  if(!['play','prev','next','mute','louder','quieter'].includes(k))toast(r.message==='Готово'?(dict[k]?.[1]||'Действие')+' · готово':r.message)
+  return r
  }finally{
   busy.delete(k);all('[data-key="'+k+'"]').forEach(b=>b.classList.remove('busy'))
  }
@@ -463,12 +473,137 @@ async function upload(e){
 const allowedSteps=['code','terminal','projects','github','vercel','browser','server','localhost','steam','discord','obs','recordings','study','calc','education','school','pomo']
 const stepName=k=>k==='pomo'?'Фокус 25 мин':dict[k]?.[1]||''
 function scenes(){
- return '<div class="routines">'+routines.map((r,i)=>'<div class="routine panel">'+
+ return '<div class="routines">'+assistantScenarioCards()+routines.map((r,i)=>'<div class="routine panel">'+
  '<div class="line">'+svg(['code-xml','book-open','gamepad-2','layers-3'][i%4])+'<h2>'+esc(r.name)+'</h2><button class="icon" aria-label="Изменить сценарий" data-mod="'+i+'">'+svg('pencil')+'</button></div>'+
  '<div class="steps">'+r.steps.map(k=>'<span>'+esc(stepName(k))+'</span>').join(svg('chevron-right'))+'</div>'+
  label('play','class="soft" data-run="'+i+'"','Запустить')+'</div>').join('')+
  (routines.length<8?label('plus','class="new panel" data-mod="'+routines.length+'"','Новый сценарий'):'')+'</div>'
 }
+// Chat drafts are separate from legacy scenarios. Only three fixed step types
+// are accepted here, including when restored from browser storage.
+const draftTimes=[5,15,25,45,60]
+let editingDraft=null,draftIndex=-1,markSaving=false
+function safeScenario(raw){
+ if(typeof raw?.name!=='string'||!raw.name.trim()||raw.name.trim().length>32||
+    !Array.isArray(raw.steps)||!raw.steps.length||raw.steps.length>3)return null
+ const steps=[]
+ for(const s of raw.steps){
+  if(steps.some(x=>x.kind===s?.kind))return null
+  if(!(s?.kind==='study'&&s.value===null||s?.kind==='timer'&&draftTimes.includes(s.value)||
+       s?.kind==='volume'&&Number.isInteger(s.value)&&s.value>=0&&s.value<=100))return null
+  steps.push({kind:s.kind,value:s.value})
+ }
+ return {name:raw.name.trim(),steps}
+}
+function storedScenarios(){
+ const items=get('aiRoutines',[])
+ return Array.isArray(items)?items.map(safeScenario).filter(Boolean).slice(0,8):[]
+}
+function draftStep(s){
+ return s.kind==='study'?'Раздел «Учёба»':s.kind==='timer'?'Таймер · '+s.value+' мин':'Громкость · '+s.value+'%'
+}
+function assistantScenarioCards(){
+ return storedScenarios().map((r,i)=>'<div class="routine panel"><div class="line">'+svg('sparkles')+
+  '<h2>'+esc(r.name)+'</h2>'+label('pencil','data-aimod="'+i+'" aria-label="Изменить кнопку"','Изменить')+'</div>'+
+  '<div class="steps">'+r.steps.map(s=>'<span>'+esc(draftStep(s))+'</span>').join(svg('chevron-right'))+'</div>'+
+  label('play','class="soft" data-airun="'+i+'"','Запустить')+'</div>').join('')
+}
+function editAssistantScenario(raw,i=-1){
+ const clean=safeScenario(raw)
+ if(!clean)throw Error('Черновик недоступен')
+ editingDraft=clean;draftIndex=i
+ drawDraft()
+}
+function drawDraft(){
+ show('aiScene','Черновик кнопки',
+ '<label>Название<input id="draftName" maxlength="32" value="'+esc(editingDraft.name)+'"></label>'+
+ '<p>Проверьте шаги. Сохранение ничего не запускает.</p><div id="mcDraftSteps"></div>'+
+ '<div class="actions">'+(draftIndex>=0?'<button data-do="deleteAiScene">Удалить</button>':'')+
+ '<button data-do="cancel">Отмена</button><button class="primary" data-do="saveAiScene">Сохранить</button></div>')
+ draftControls()
+}
+function draftControls(){
+ const box=$('#mcDraftSteps')
+ if(!box||!editingDraft)return
+ box.innerHTML=editingDraft.steps.map((s,i)=>{
+  const input=s.kind==='volume'?'<input aria-label="Громкость, проценты" data-draftvalue="'+i+'" type="number" min="0" max="100" value="'+s.value+'">':
+    s.kind==='timer'?'<select aria-label="Длительность таймера" data-draftvalue="'+i+'">'+
+     draftTimes.map(n=>'<option value="'+n+'" '+(n===s.value?'selected':'')+'>'+n+' мин</option>').join('')+'</select>':''
+  return '<div class="mcDraftStep"><span>'+esc(draftStep(s))+'</span>'+input+
+   '<button data-draftmove="'+i+'" '+(i===0?'disabled':'')+' aria-label="Выше">↑</button>'+
+   '<button data-draftremove="'+i+'" aria-label="Убрать шаг">×</button></div>'
+ }).join('')||'<p>В кнопке должен быть хотя бы один шаг.</p>'
+}
+function readDraft(){
+ editingDraft.name=$('#draftName').value
+ for(const node of all('[data-draftvalue]'))editingDraft.steps[+node.dataset.draftvalue].value=node.value===''?NaN:Number(node.value)
+}
+function saveAiScene(){
+ readDraft()
+ const clean=safeScenario(editingDraft),items=storedScenarios()
+ if(!clean)throw Error('Укажите название и проверьте параметры шагов')
+ if(draftIndex<0&&items.length>=8)throw Error('Уже есть 8 кнопок. Удалите одну перед сохранением.')
+ if(draftIndex>=0)items[draftIndex]=clean;else items.push(clean)
+ localStorage.setItem('idp.aiRoutines',JSON.stringify(items))
+ closeSheet();draw(7);toast('Кнопка сохранена · ничего не запущено')
+}
+function deleteAiScene(){
+ const i=draftIndex
+ return ask('Удалить кнопку?',editingDraft.name,()=>{
+  const items=storedScenarios();items.splice(i,1)
+  localStorage.setItem('idp.aiRoutines',JSON.stringify(items));draw(7)
+ },'Удалить',true)
+}
+function runAssistantScenario(i){
+ if(executing)return
+ const scene=storedScenarios()[i]
+ if(!scene)throw Error('Кнопка недоступна')
+ return ask('Запустить «'+scene.name+'»?',scene.steps.map(draftStep).join(' → ')+
+   (hadTimer&&scene.steps.some(s=>s.kind==='timer')?' · Текущий таймер заменится.':''),async()=>{
+  if(executing)return
+  executing=true
+  let count=0
+  try{
+   for(const step of scene.steps){
+    if(step.kind==='study')draw(6)
+    else {
+     const result=await send(step.kind==='timer'?'pomo':'volume',String(step.value))
+     if(!result?.message)throw Error('Панель не подтвердила действие')
+    }
+    count++
+   }
+   toast(scene.name+' · выполнено '+count+' из '+scene.steps.length)
+  }catch(e){toast('Выполнено '+count+' из '+scene.steps.length+' · '+e.message)}
+  finally{executing=false}
+ },'Запустить',true)
+}
+function obsTime(seconds){
+ const s=Number(seconds)
+ if(!Number.isInteger(s)||s<0)return '—'
+ return (s>=3600?pad(Math.floor(s/3600))+':':'')+pad(Math.floor(s/60)%60)+':'+pad(s%60)
+}
+async function loadObsMarks(){
+ const node=$('#obsMarks')
+ if(!node)return
+ try{
+  const {marks}=await api('/obs/marks')
+  if(!node.isConnected)return
+  node.innerHTML=marks.length?marks.slice().reverse().map(m=>'<div class="datum"><strong>'+esc(obsTime(m.seconds))+
+   '</strong><span>'+esc(new Date(m.created*1000).toLocaleString('ru-RU'))+'</span></div>').join(''):'<p>Меток пока нет.</p>'
+ }catch(e){if(node.isConnected)node.textContent=e.message}
+}
+async function markObs(){
+ if(markSaving)return
+ markSaving=true
+ const button=$('[data-do="obsMark"]')
+ if(button)button.disabled=true
+ try{
+  const {mark}=await api('/obs/marks',{})
+  toast('Метка записи · '+obsTime(mark.seconds))
+  await loadObsMarks()
+ }finally{markSaving=false;if(button)button.disabled=false}
+}
+
 let editId=0
 function editScene(i){
  editId=i
@@ -528,6 +663,7 @@ function search(){
  q.oninput();q.focus()
 }
 const ops={
+ obsMark:markObs,obsMarks:loadObsMarks,saveAiScene,deleteAiScene,
  cancel:closeSheet,confirm:()=>{const fn=confirmFn;closeSheet();return fn()},
  stats:()=>show('stats','Сведения о ПК',statBody()),mixer,edit:editFavorites,details,refresh:list,write,
  scenes:()=>{closeSheet();draw(7)},
@@ -561,6 +697,17 @@ document.addEventListener('click',async e=>{
   if(d.theme){setTheme(d.theme);closeSheet();draw(page)}
   if(d.mod!==undefined)editScene(+d.mod)
   if(d.run!==undefined)await runScene(+d.run)
+  if(d.aimod!==undefined)editAssistantScenario(storedScenarios()[+d.aimod],+d.aimod)
+  if(d.airun!==undefined)runAssistantScenario(+d.airun)
+  if((d.draftremove!==undefined||d.draftmove!==undefined)&&editingDraft&&panel==='aiScene'){
+   readDraft()
+   if(d.draftremove!==undefined)editingDraft.steps.splice(+d.draftremove,1)
+   else {
+    const i=+d.draftmove
+    if(i>0&&i<editingDraft.steps.length)[editingDraft.steps[i-1],editingDraft.steps[i]]=[editingDraft.steps[i],editingDraft.steps[i-1]]
+   }
+   draftControls()
+  }
   if(d.pick){
    const k=d.pick
    if(wanted.includes(k))wanted=wanted.filter(x=>x!==k)

@@ -3,12 +3,15 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request, WebSocket,HTTPException
 from fastapi.responses import FileResponse,JSONResponse
 import uvicorn
-from control import C,ROOT,ALLOWED,POWER,execute,log,metrics,DIR,unavailable
+from control import C,ROOT,ALLOWED,POWER,execute,log,metrics,DIR,unavailable,DATA,obs_recording_offset
+from panel_extras import BuildStatus,ObsMarks
 from transfer import files
 import pair,enhance,deck
 from assistant_ai import Assistant
 from collections import deque
 history=deque(maxlen=45)
+build_status=BuildStatus(ROOT)
+obs_marks=ObsMarks(DATA/"obs-marks.json",obs_recording_offset)
 
 sessions={}
 pending={}
@@ -133,7 +136,19 @@ async def logout(r:Request):
     return {'ok':True}
 
 @app.get('/snapshot')
-def snapshot(): return {**state,**enhance.focus.read()}
+def snapshot(): return {**state,**enhance.focus.read(),'build':build_status.public()}
+
+@app.get('/obs/marks')
+async def get_obs_marks():
+    try: return {'marks':await asyncio.to_thread(obs_marks.list)}
+    except (OSError,ValueError) as e: raise HTTPException(409,'Не удалось прочитать метки') from e
+
+@app.post('/obs/marks')
+async def add_obs_mark(r:Request):
+    if await body(r) != {}: raise HTTPException(400,'Метка не принимает параметры')
+    try: return {'mark':await asyncio.to_thread(obs_marks.add)}
+    except ValueError as e: raise HTTPException(409,str(e)) from e
+    except Exception as e: raise HTTPException(409,'Не удалось получить время записи OBS') from e
 
 @app.get('/config')
 def config():
@@ -200,11 +215,14 @@ async def action(r:Request):
         if k in POWER or k=='lock':
             return {'message':await asyncio.to_thread(protected,k)}
         result={'message':await asyncio.to_thread(execute,k,data.get('value',''))}
+        if result['message']=='Уже выполняется':
+            raise HTTPException(409,'Команда уже выполняется; новое действие не запущено')
         if k in ('pomo','pause','reset'): result.update(enhance.focus.read())
         if k in ('volume','mute','louder','quieter'):
             try: result['audio']=await asyncio.to_thread(enhance.audio)
             except Exception: pass
         return result
+    except HTTPException: raise
     except ValueError as e: raise HTTPException(400,str(e))
     except Exception as e: raise HTTPException(409,'Проверьте приложение или путь · '+type(e).__name__)
 

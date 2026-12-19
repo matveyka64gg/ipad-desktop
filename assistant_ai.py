@@ -15,6 +15,7 @@ from fastapi.responses import Response, StreamingResponse
 
 import ai_provider as provider
 import ai_tools as tools
+from panel_extras import DRAFT_INTENT,DRAFT_TOOL,draft_schema,validate_draft
 from ai_profiles import PROFILES
 from control import DATA, ROOT
 import pair
@@ -201,7 +202,23 @@ class Assistant:
         if self.current and not self.current.done(): raise HTTPException(409,'Дождитесь ответа или остановите генерацию.')
 
     async def generate(self,c,history,q,page,img,emit):
+        # Standalone reset requests use the normal, user-confirmed action card.
+        if c['tools'] and img is None and re.fullmatch(
+                r'(?:пожалуйста,?\s+)?(?:сбрось|сбросьте|сбросить)\s+таймер(?:\s+фокуса)?[.!]*',
+                q.strip(), re.IGNORECASE):
+            answer='Подтвердите сброс таймера.'
+            action=tools.proposal('control_focus_timer',{'timer_command':'reset'})
+            emit('text',answer)
+            return answer,[action],[]
+        is_draft = c['tools'] and img is None and DRAFT_INTENT.match(q.strip())
         conversation=messages(c,history,q,page,img)
+        if is_draft:
+            conversation[0]['content'] += (' Сейчас только подготовка сценария. Вызови draft_panel_routine '
+                'для шагов, которые явно попросили; неизвестные шаги не подменяй. Ничего не выполняй. '
+                'Если шаги не указаны или не поддерживаются, объясни и спроси. Не говори, что сохранил или запустил кнопку.')
+        else:
+            conversation[0]['content'] += (' Сообщай о выполнении только после подтверждённого результата интерфейса. '
+                'Предложение и текст ответа сами по себе ничего не выполняют.')
         answers=[]
         proposals=[]
         traces=[]
@@ -209,7 +226,7 @@ class Assistant:
             if config()!=c or not c['enabled']: raise provider.Failure('AI выключен.')
             payload=dict(model=c['model'],messages=conversation,stream=True,thinking={'type':'disabled'},
                          max_tokens=PROFILES[c['profile']]['limit'])
-            if step<3 and c['tools']: payload['tools']=list(tools.schema())
+            if step<3 and c['tools']: payload['tools']=[draft_schema()] if is_draft else list(tools.schema())
             calls={}
             text=''
             async for delta in provider.events(c,payload):
@@ -236,7 +253,12 @@ class Assistant:
                 name=call['function']['name']
                 try:
                     args=json.loads(call['function']['arguments'] or '{}')
-                    if name in tools.READ and args=={}:
+                    if is_draft:
+                        if name != DRAFT_TOOL: raise ValueError
+                        item=validate_draft(args)
+                        if not proposals: proposals.append({'draft':item})
+                        result={'draft_ready':True,'executed':False}
+                    elif name in tools.READ and args=={}:
                         kind=tools.READ[name]
                         label=tools.LABELS[kind]
                         emit('read',label)
@@ -253,8 +275,9 @@ class Assistant:
                 conversation.append(dict(role='tool',tool_call_id=call['id'],content=json.dumps(result,ensure_ascii=False)))
         if not answers:
             if not proposals: raise provider.Failure('API вернул пустой ответ.')
-            emit('text','Подтвердите предложенные действия.')
-            answers.append('Подтвердите предложенные действия.')
+            answer='Проверьте черновик кнопки.' if is_draft else 'Подтвердите предложенные действия.'
+            emit('text',answer)
+            answers.append(answer)
         return ''.join(answers),proposals,traces
 
     def register(self,app):
@@ -311,11 +334,13 @@ class Assistant:
         @app.post('/ai/approve')
         async def approve(r:Request):
             data=await read(r)
-            require()
-            record=self.proposals.pop(str(data.get('token')),None)
+            if not require()['tools']: raise HTTPException(409,'Инструменты выключены.')
+            token=data.get('token')
+            record=self.proposals.get(token) if isinstance(token,str) else None
             now=time.monotonic()
             if not record or record[0]!=self.sid(r) or record[1]<now or not self.valid(r):
                 raise HTTPException(409,'Предложение устарело или уже подтверждено.')
+            self.proposals.pop(token)
             action=record[2]
             code=json.dumps(action,sort_keys=True)
             if self.recent.get(code,0)>now: raise HTTPException(409,'Действие уже подтверждено.')
@@ -361,6 +386,9 @@ class Assistant:
                     history[tid]=turns[-29:]+[turn]
                     store(history_key(),history)
                     for action in actions:
+                        if 'draft' in action:
+                            emit('draft',action['draft'])
+                            continue
                         token=secrets.token_urlsafe(24)
                         self.proposals[token]=(self.sid(r),time.monotonic()+90,action)
                         emit('proposal',dict(token=token,label=action['label']))

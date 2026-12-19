@@ -109,6 +109,66 @@ class AssistantTests(unittest.IsolatedAsyncioTestCase):
         await self.post('delete',dict(id=self.request['id']))
         self.assertFalse((await self.c.get('/ai/history')).json())
 
+
+    async def test_exact_timer_request_proposes_on_first_turn(self):
+        await self.enable()
+        with patch('ai_provider.events',side_effect=AssertionError('no API call needed')):
+            r=await self.post('chat',dict(self.request,query='Сбрось таймер'))
+        events=[json.loads(line) for line in r.text.splitlines()]
+        self.assertEqual([e['type'] for e in events],['text','proposal','done'])
+        self.execute.assert_not_called()
+        token=events[1]['data']['token']
+        approved=await self.post('approve',dict(token=token))
+        self.assertEqual(approved.json()['key'],'reset')
+        self.assertEqual((await self.post('approve',dict(token=token))).status_code,409)
+        self.execute.assert_not_called()
+        self.execute.return_value='Таймер сброшен'
+        r=await self.c.post('/action',json={'key':'reset','value':''})
+        self.assertEqual(r.json()['message'],'Таймер сброшен')
+        self.execute.assert_called_once_with('reset','')
+
+    async def test_busy_action_has_no_success_receipt(self):
+        self.execute.return_value='Уже выполняется'
+        r=await self.c.post('/action',json={'key':'reset','value':''})
+        self.assertEqual(r.status_code,409)
+        self.assertNotIn('message',r.json())
+
+    async def test_draft_only_event_has_no_approval_and_takes_no_action(self):
+        await self.enable()
+        draft={'name':'Учёба','steps':[{'kind':'study','value':None},{'kind':'volume','value':30},{'kind':'timer','value':25}]}
+        async def fake(c,payload):
+            self.assertEqual([x['function']['name'] for x in payload['tools']],['draft_panel_routine'])
+            if payload['messages'][-1]['role']=='user':
+                yield dict(tool_calls=[dict(index=0,id='draft',function=dict(name='draft_panel_routine',arguments=json.dumps(draft)))])
+            else:
+                self.assertIn('"executed": false',payload['messages'][-1]['content'])
+                yield {'content':'Проверьте черновик.'}
+        with patch('ai_provider.events',fake):
+            r=await self.post('chat',dict(self.request,query='Сделай кнопку для учёбы'))
+        events=[json.loads(line) for line in r.text.splitlines()]
+        self.assertEqual([e['type'] for e in events],['text','draft','done'])
+        self.assertEqual(events[1]['data'],draft)
+        self.assertFalse(server.assistant.proposals)
+        self.execute.assert_not_called()
+
+    async def test_marks_are_authenticated_and_recording_only(self):
+        from panel_extras import ObsMarks
+        path=self.root/'marks.json'
+        with patch.object(server,'obs_marks',ObsMarks(path,lambda:19760)):
+            self.assertEqual((await self.c.post('/obs/marks',json={'seconds':'1'})).status_code,400)
+            r=await self.c.post('/obs/marks',json={})
+            self.assertEqual(r.json()['mark']['seconds'],19)
+            self.assertEqual((await self.c.get('/obs/marks')).json()['marks'],[r.json()['mark']])
+            async with httpx.AsyncClient(base_url=pair.url,
+                transport=httpx.ASGITransport(app=server.app,client=(server.C['ipad'],45890)),
+                headers={'Origin':pair.url,'X-Panel':'1'}) as guest:
+                self.assertEqual((await guest.post('/obs/marks',json={})).status_code,401)
+        def stopped(): raise ValueError('Сначала начните запись в OBS')
+        with patch.object(server,'obs_marks',ObsMarks(path,stopped)):
+            self.assertEqual((await self.c.post('/obs/marks',json={})).status_code,409)
+        self.assertEqual(len(json.loads(path.read_text())),1)
+        self.execute.assert_not_called()
+
     async def test_restricted_tools(self):
         for name,arg in [('set_audio_volume',{'percent':True}),('open_folder',{'folder':'C:\\'}),
                          ('set_audio_volume',{'percent':101}),('launch_application',{'app':'cmd.exe'}),

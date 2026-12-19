@@ -90,6 +90,18 @@ def record(start):
         return 'Идёт запись' if start else 'Запись остановлена'
     finally: client.disconnect()
 
+def obs_recording_offset():
+    """Read duration only; never start or stop an OBS recording."""
+    import obsws_python as obs
+    o=obs_config()
+    if not obs_ready(): raise ValueError('Подключите OBS WebSocket на ПК')
+    client=obs.ReqClient(host='127.0.0.1',port=o['server_port'],password=o['server_password'],timeout=3)
+    try:
+        status=client.get_record_status()
+        if not status.output_active: raise ValueError('Сначала начните запись в OBS')
+        return status.output_duration
+    finally: client.disconnect()
+
 def sensor():
     try:
         s=sp.check_output([SYS/'nvidia-smi.exe','--query-gpu=utilization.gpu,temperature.gpu,name,memory.used,memory.total','--format=csv,noheader,nounits'],

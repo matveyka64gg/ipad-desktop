@@ -55,7 +55,17 @@ def stats(kind,state):
     return result
 
 # Every mutation has one argument. The model never supplies a path, executable or shell string.
+FOCUS = {
+    'start_5':('pomo','5','Таймер на 5 минут'),
+    'start_15':('pomo','15','Таймер на 15 минут'),
+    'start_25':('pomo','25','Таймер на 25 минут'),
+    'start_45':('pomo','45','Таймер на 45 минут'),
+    'start_60':('pomo','60','Таймер на 60 минут'),
+    'pause':('pause','','Приостановить или продолжить таймер'),
+    'reset':('reset','','Сбросить таймер'),
+}
 COMMANDS = {
+    'control_focus_timer':('timer_command','Управлять таймером фокуса',FOCUS),
     'launch_application':('app','Открыть приложение по ID из get_installed_applications или по точному названию',None),
     'open_folder':('folder','Открыть папку',FOLDERS),
     'set_audio_volume':('percent','Установить громкость Windows',None),
@@ -91,6 +101,9 @@ def proposal(name,args):
         val=next((k for k,v in choices.items() if val.casefold() in (v.casefold(),k.casefold())),None)
     if val not in choices: raise ValueError
     if arg=='mode': return dict(page=PAGES.index(val),label='Раздел · '+val)
+    if arg=='timer_command':
+        key,value,label=FOCUS[val]
+        return dict(key=key,value=value,label=label)
     label={'folder':'Папка · ','app':'Запустить · '}.get(arg,'')+choices[val]
     return dict(key=val,label=label)
 

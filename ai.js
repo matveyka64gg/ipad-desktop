@@ -90,7 +90,7 @@ window.panelAI=(()=>{
   try{
    const data=await api('/ai/history')
    if(epoch!==v)return
-   history=data
+   history={...data,...history}
    if(page===10)render()
   }catch(e){if(epoch===v){listReady=false;toast(e.message)}}
  }
@@ -156,7 +156,10 @@ window.panelAI=(()=>{
     '<div class="aiReads">'+esc((t.reads||[]).join(' · '))+'</div><div class="aiText">'+(t.live?esc(t.a):window.aiMarkdown(t.a))+'</div>'+
     (t.live?'<div class="aiDots"><i></i><i></i><i></i></div>':'')+
     (t.error?'<p class="aiWarn">'+esc(t.error)+'</p>':'')+
-    (t.actions||[]).map((a,j)=>'<button class="aiProposal" data-ai="review" data-id="'+i+'-'+j+'" '+(a.used?'disabled':'')+'>'+svg('check')+esc(a.label)+(a.used?' · закрыто':' →')+'</button>').join('')+
+    (t.draft?label('layers-3','class="aiProposal" data-ai="editDraft" data-id="'+i+'"','Посмотреть черновик: '+t.draft.name):'')+
+    (!t.live&&!t.draft&&!(t.actions||[]).length&&t.a?'<div class="aiReads">Ответ текстом · выполнение не подтверждено</div>':'')+
+    (t.actions||[]).map((a,j)=>'<button class="aiProposal" data-ai="review" data-id="'+i+'-'+j+'" '+(a.used?'disabled':'')+'>'+svg('check')+esc(a.label)+(a.used?' · закрыто':' →')+'</button>'+
+     (a.receipt?'<div class="aiReads" role="status">'+esc(a.receipt)+'</div>':'')).join('')+
     (t.live?'':'<div class="aiTools" data-turn="'+i+'">'+(t.a?ico('clipboard','copy','Копировать'):'')+ico('refresh-cw','retry','Повторить')+'</div>')+'</div></article>'
   }).join(''):welcome
   el.scrollTop=el.scrollHeight
@@ -209,6 +212,7 @@ window.panelAI=(()=>{
      if(type==='text')t.a+=data
      if(type==='read'&&!t.reads.includes(data))t.reads.push(data)
      if(type==='proposal')t.actions.push(data)
+     if(type==='draft')t.draft=data
      if(type==='error')throw Error(data)
      if(type==='done')done=true
     }
@@ -216,7 +220,7 @@ window.panelAI=(()=>{
    }
    if(!done)throw Error('Ответ остановлен.')
    if(active===job){tested=true;sound()}
-  }catch(e){t.error=job.controller.signal.aborted?'Ответ остановлен.':e.message;t.actions=[]}
+  }catch(e){t.error=job.controller.signal.aborted?'Ответ остановлен.':e.message;t.actions=[];delete t.draft}
   finally{
    t.live=false
    if(active===job){
@@ -294,15 +298,26 @@ window.panelAI=(()=>{
    if(t.image)return toast('Снова прикрепите снимок или отправьте текст')
    return sendChat()
   }
+  if(k==='editDraft')return editAssistantScenario(current()[+ref]?.draft)
   if(k==='review'){
    const [i,j]=ref.split('-').map(Number),item=current()[i].actions[j]
    if(item.used)return
    return ask('Подтвердить действие?',item.label,async()=>{
     if(item.used)return
     item.used=true;b.disabled=true
-    const cmd=await api('/ai/approve',{token:item.token})
-    if(cmd.page!==undefined)draw(cmd.page)
-    else await act(cmd.key,cmd.value||'')
+    try{
+     const cmd=await api('/ai/approve',{token:item.token})
+     if(cmd.page!==undefined){draw(cmd.page);item.receipt='Раздел открыт'}
+     else if(['lock','screen','shutdown','restart'].includes(cmd.key)){
+      await act(cmd.key,cmd.value||'')
+      item.receipt='Действие не выполнено: требуется отдельное подтверждение'
+     }else{
+      const result=await runAction(cmd.key,cmd.value||'')
+      if(typeof result?.message!=='string'||!result.message)throw Error('Панель не подтвердила выполнение')
+      item.receipt=result.message
+     }
+    }catch(error){item.receipt='Выполнение не подтверждено: '+error.message}
+    if(page===10)render()
    },'Подтвердить',true)
   }
  }

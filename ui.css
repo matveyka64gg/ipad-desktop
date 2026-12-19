@@ -192,3 +192,4 @@ textarea{resize:vertical}
  .system .tile{flex-direction:row;align-items:center;justify-content:start;min-height:clamp(61px,calc((100dvh - 265px)/5),93px);padding:9px;gap:8px}
 }
 @media(min-width:861px) and (min-height:711px) and (max-height:740px){.home{--height:calc(100dvh - 11.45vh - var(--pad))}}
+.mcFeature{margin-top:16px;padding:16px}.mcWarn,#status.restart-needed{color:#ffc480}.mcDraftStep{display:flex;align-items:center;gap:8px;padding:8px 0;flex-wrap:wrap}.mcDraftStep span{flex:1 0 145px}.mcDraftStep input,.mcDraftStep select{width:90px}.mcDraftStep button{min-width:40px;min-height:40px}
