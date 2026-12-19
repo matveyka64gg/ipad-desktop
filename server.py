@@ -219,10 +219,29 @@ async def live(ws:WebSocket):
         await ws.close()
     except Exception: pass
 
+def wait_for_network(ip):
+    """Wait for the configured IPv4 after sign-in, without opening a listener."""
+    deadline = time.monotonic() + 180
+    while True:
+        try:
+            with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
+                probe.bind((ip, 0))
+            return
+        except OSError as exc:
+            if exc.errno != 10049:  # Windows WSAEADDRNOTAVAIL
+                raise
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                log.error('IPv4 %s unavailable after 180s. Check the network adapter and restart.', ip)
+                raise
+            time.sleep(min(2, remaining))
+
+
 if __name__=='__main__':
     import sys
     if sys.stderr is None:
         sys.stdout=sys.stderr=open(DIR['logs']/'runtime.log','a',encoding='utf8')
+    wait_for_network(C['ip'])
     pwd=pair.tls()
     log.info('starting %s',pair.url)
     uvicorn.run(app,host=C['ip'],port=C['port'],proxy_headers=False,ssl_keyfile=str(pair.key),

@@ -28,6 +28,65 @@ def stop(all_windows=False):
 def launch(mode):
     subprocess.Popen([sys.executable,str(ROOT/'launch.py'),mode],cwd=ROOT)
 
+READY = 'Сервер запущен'
+WAITING = 'Ожидание сети или запуск сервера…'
+STOPPED = 'Сервер остановлен'
+pending_check = None
+
+
+def server_status():
+    for process in processes(['server.py']):
+        try:
+            # Under a Windows venv the launcher delegates to a child interpreter.
+            for owner in [process, *process.children()]:
+                if owner != process and owner.cmdline()[1:2] != [str(ROOT/'server.py')]:
+                    continue
+                if any(c.status == psutil.CONN_LISTEN and c.laddr.port == 8744
+                       for c in owner.net_connections(kind='tcp4')):
+                    return READY
+            return WAITING
+        except psutil.NoSuchProcess:
+            continue
+        except psutil.AccessDenied:
+            return 'Не удалось проверить порт сервера'
+    return STOPPED
+
+
+def schedule_check(delay, show_code, retries=190):
+    global pending_check
+    if pending_check is not None:
+        window.after_cancel(pending_check)
+    pending_check = window.after(delay, check_start, show_code, retries)
+
+
+def check_start(show_code, retries):
+    global pending_check
+    pending_check = None
+    state = server_status()
+    if state == WAITING and retries:
+        status.set(state)
+        schedule_check(1000, show_code, retries - 1)
+        return
+    button.config(state='normal')
+    if state == READY and show_code:
+        status.set('Сервер запущен. Откройте адрес из окна с кодом.')
+        launch('pair')
+    elif state in (STOPPED, WAITING):
+        status.set('Ошибка запуска. Проверьте адрес и порт 8744.')
+    else:
+        status.set(state)
+
+
+def stop_panel():
+    global pending_check
+    if pending_check is not None:
+        window.after_cancel(pending_check)
+        pending_check = None
+    stop()
+    status.set(STOPPED)
+    button.config(state='normal')
+
+
 def start():
     try:
         if not options: raise ValueError('Подключите ПК к домашней сети и откройте окно заново.')
@@ -38,14 +97,7 @@ def start():
         launch('server')
         status.set('Запуск…')
         button.config(state='disabled')
-        def ready():
-            button.config(state='normal')
-            if any(processes(['server.py'])):
-                status.set('Сервер запущен. Откройте адрес из окна с кодом.')
-                launch('pair')
-            else:
-                status.set('Ошибка запуска. Проверьте адрес и порт 8744.')
-        window.after(3500,ready)
+        schedule_check(3500, True)
     except Exception as error:
         messagebox.showerror('Проверьте настройки',str(error))
 
@@ -87,9 +139,11 @@ if __name__ == '__main__':
     entry.pack(fill='x')
     button = ttk.Button(frame,text='Запустить и показать код',command=start)
     button.pack(fill='x',pady=(16,6),ipady=5)
-    status = tk.StringVar(value='Сервер запущен' if any(processes(['server.py'])) else 'Сервер остановлен')
-    ttk.Button(frame,text='Остановить сервер',command=lambda:(stop(),status.set('Сервер остановлен'))).pack(fill='x')
+    status = tk.StringVar(value=server_status())
+    ttk.Button(frame,text='Остановить сервер',command=stop_panel).pack(fill='x')
     ttk.Label(frame,textvariable=status).pack(anchor='w',pady=(14,0))
     ttk.Button(frame,text='Адрес Custom API…',command=custom_api).pack(fill='x',pady=(10,0))
+    if status.get() == WAITING:
+        schedule_check(1000, False)
     window.mainloop()
 

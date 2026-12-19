@@ -8,6 +8,69 @@ import httpx
 import server
 import pair
 import enhance
+import manager
+from unittest.mock import Mock, call
+
+
+class StartupTests(unittest.TestCase):
+    def setUp(self):
+        self.bind = self.enterContext(patch('server.socket.socket')).return_value.__enter__.return_value.bind
+        self.sleep = self.enterContext(patch('server.time.sleep'))
+        self.ip = '192.0.2.1'
+
+    def test_ready_network(self):
+        server.wait_for_network(self.ip)
+        self.bind.assert_called_once_with((self.ip, 0))
+        self.sleep.assert_not_called()
+
+    def test_delayed_address(self):
+        self.bind.side_effect = [OSError(10049, 'not ready'), None]
+        server.wait_for_network(self.ip)
+        self.assertEqual(self.bind.call_args_list, [call((self.ip, 0))] * 2)
+        self.sleep.assert_called_once_with(2)
+
+    def test_deadline(self):
+        self.bind.side_effect = OSError(10049, 'not ready')
+        with patch('server.time.monotonic', side_effect=[0, 179, 180]), patch('server.log') as log:
+            with self.assertRaises(OSError):
+                server.wait_for_network(self.ip)
+            log.error.assert_called_once()
+        self.sleep.assert_called_once_with(1)
+
+    def test_other_errors_fail_immediately(self):
+        self.bind.side_effect = OSError(10013, 'denied')
+        with self.assertRaises(OSError):
+            server.wait_for_network(self.ip)
+        self.sleep.assert_not_called()
+
+    def test_wait_for_server_listener(self):
+        p = Mock()
+        p.children.return_value = []
+        with patch.object(manager, 'processes', return_value=[p]):
+            p.net_connections.return_value = []
+            self.assertEqual(manager.server_status(), manager.WAITING)
+            listener = Mock(status='LISTEN')
+            listener.laddr.port = 8744
+            p.net_connections.return_value = [listener]
+            self.assertEqual(manager.server_status(), manager.READY)
+            child = Mock()
+            p.children.return_value = [child]
+            p.net_connections.return_value = []
+            child.net_connections.return_value = [listener]
+            child.cmdline.return_value = ['python', 'other.py']
+            self.assertEqual(manager.server_status(), manager.WAITING)
+            child.cmdline.return_value = ['python', str(manager.ROOT/'server.py')]
+            self.assertEqual(manager.server_status(), manager.READY)
+
+    def test_stop_cancels_pairing(self):
+        with patch.multiple(manager, window=Mock(), status=Mock(), button=Mock(), create=True), \
+                patch.object(manager, 'server_status', return_value=manager.WAITING), \
+                patch.object(manager, 'stop'), patch.object(manager, 'launch') as launch:
+            manager.check_start(True, 1)
+            manager.stop_panel()
+            manager.window.after_cancel.assert_called_once_with(manager.window.after.return_value)
+            launch.assert_not_called()
+
 
 class PanelTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
