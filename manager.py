@@ -112,7 +112,7 @@ def custom_api():
         url=endpoint(raw)
         target.parent.mkdir(exist_ok=True,parents=True)
         target.write_text(url,'utf8')
-        messagebox.showinfo('Custom API','Обновите Safari и выберите Custom API. Ключ задаётся отдельно для каждого адреса.')
+        messagebox.showinfo('Custom API','Обновите вкладку браузера и выберите Custom API. Ключ задаётся отдельно для каждого адреса.')
     except (ValueError,OSError):
         messagebox.showerror('Custom API','Укажите HTTPS Base URL без пароля, параметров и токена. HTTP допустим только на localhost.')
 
@@ -128,12 +128,12 @@ if __name__ == '__main__':
     frame.pack(fill='both',expand=True)
     options = list(configure.devices())
     cfg = json.loads(CONFIG.read_text('utf-8-sig')) if CONFIG.exists() else {}
-    ttk.Label(frame,text='Подключение iPad',font=('Segoe UI',18,'bold')).pack(anchor='w')
+    ttk.Label(frame,text='Подключение устройства',font=('Segoe UI',18,'bold')).pack(anchor='w')
     ttk.Label(frame,text='Домашняя сеть компьютера').pack(anchor='w',pady=(16,4))
     adapter = ttk.Combobox(frame,width=52,state='readonly',values=[f'{n}   {a}' for n,a in options])
     adapter.pack(fill='x')
     if options: adapter.current(next((i for i,(_,a) in enumerate(options) if str(a.ip)==cfg.get('ip')),0))
-    ttk.Label(frame,text='IPv4 планшета   ·   Настройки → Wi-Fi → ⓘ').pack(anchor='w',pady=(14,4))
+    ttk.Label(frame,text='IPv4 телефона, планшета или второго компьютера').pack(anchor='w',pady=(14,4))
     entry = ttk.Entry(frame,font=('Segoe UI',13))
     entry.insert(0,cfg.get('ipad',''))
     entry.pack(fill='x')

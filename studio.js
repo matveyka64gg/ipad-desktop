@@ -212,12 +212,12 @@ function bindPad(){
  const el=$('#track')
  let point=null
  el.onpointerdown=e=>{
-  if(padUntil<=Date.now()||!e.isPrimary)return
+  if(padUntil<=Date.now()||!e.isPrimary||e.button!==0)return
   el.setPointerCapture(e.pointerId)
-  point={x:e.clientX,y:e.clientY,length:0,time:Date.now()}
+  point={id:e.pointerId,x:e.clientX,y:e.clientY,length:0,time:Date.now()}
  }
  el.onpointermove=e=>{
-  if(!point||!e.isPrimary)return
+  if(!point||e.pointerId!==point.id)return
   const dx=e.clientX-point.x,dy=e.clientY-point.y
   point.x=e.clientX;point.y=e.clientY;point.length+=Math.hypot(dx,dy)
   if(point.length<3)return
@@ -226,11 +226,11 @@ function bindPad(){
   if(!moveTick)moveTick=requestAnimationFrame(()=>{moveTick=0;move()})
  }
  el.onpointerup=e=>{
-  if(!e.isPrimary||!point)return
+  if(!point||e.pointerId!==point.id)return
   if(point.length<4&&Date.now()-point.time<420)padCommand('left').catch(e=>toast(e.message))
   point=null
  }
- el.onpointercancel=()=>{point=null;px=py=0}
+ el.onpointercancel=el.onlostpointercapture=e=>{if(point?.id===e.pointerId){point=null;px=py=0}}
  padTime()
 }
 async function studioClick(b,d){
@@ -336,11 +336,11 @@ function personalize(){
 async function keepSkin(){
  const obj={base:$('#styleBase').value,color:$('#tint').value,photo:draftImage}
  if(!/^#[a-f0-9]{6}$/i.test(obj.color))return set('#photoTip','Выберите цвет из палитры')
- try{await skinDb('write',obj)}catch{return set('#photoTip','Нет места в хранилище Safari. Попробуйте фото меньшего размера.')}
+ try{await skinDb('write',obj)}catch{return set('#photoTip','Нет места в хранилище браузера. Попробуйте фото меньшего размера.')}
  customSkin=obj;usePersonal();closeSheet();draw(page)
 }
 function removeSkin(){
- ask('Удалить свою тему?','Сохранённое оформление и копия фото будут удалены из браузера. Оригинал останется на iPad.',async()=>{
+ ask('Удалить свою тему?','Сохранённое оформление и копия фото будут удалены из браузера. Оригинал останется на устройстве.',async()=>{
   await skinDb('remove');customSkin=draftImage=null
   if(previewUrl)URL.revokeObjectURL(previewUrl)
   if(photoUrl)URL.revokeObjectURL(photoUrl)

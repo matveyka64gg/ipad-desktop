@@ -54,7 +54,7 @@ if __name__=='__main__':
     root=tk.Tk()
     root.title('ipad desktop  /  Подключение')
     root.configure(bg='#101727',padx=32,pady=24)
-    for s,n,color in [(url,20,'white'),('Одноразовый код для Safari  ·  3 минуты',12,'#a6bbd6'),(issue(),36,'#73efda'),('SHA-256  ·  Сверьте сертификат перед входом',11,'white'),(fp[:47]+'\n'+fp[48:],11,'#a6bbd6')]:
+    for s,n,color in [(url,20,'white'),('Одноразовый код для браузера  ·  3 минуты',12,'#a6bbd6'),(issue(),36,'#73efda'),('SHA-256  ·  Сверьте сертификат перед входом',11,'white'),(fp[:47]+'\n'+fp[48:],11,'#a6bbd6')]:
         tk.Label(root,text=s,font=('Consolas',n),fg=color,bg='#101727',pady=6).pack()
     root.after(180000,root.destroy)
     root.mainloop()

@@ -43,6 +43,6 @@ if __name__=='__main__':
     try:
         i=int(input('Номер Wi-Fi или Ethernet (не VPN): '))
         if not 1<=i<=len(options): raise ValueError('Неверный номер')
-        configure(*options[i-1],ipaddress.IPv4Address(input('IPv4 iPad из настроек Wi-Fi: ').strip()))
+        configure(*options[i-1],ipaddress.IPv4Address(input('IPv4 устройства в домашней сети: ').strip()))
     except ValueError as e: raise SystemExit(str(e))
 

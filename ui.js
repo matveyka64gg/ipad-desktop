@@ -41,7 +41,7 @@ let panel='',wanted=[],recentAudio=0,queuedVolume=null,sending=false,freezeTimer
 let finish=0,paused=0,hadTimer=false,mode=25,confirmFn,uploadBusy=false
 const busy=new Set()
 const get=(k,d)=>{try{return JSON.parse(localStorage.getItem('idp.'+k))??d}catch{return d}}
-const save=(k,v)=>{try{localStorage.setItem('idp.'+k,JSON.stringify(v))}catch{toast('Safari не сохранил настройки')}}
+const save=(k,v)=>{try{localStorage.setItem('idp.'+k,JSON.stringify(v))}catch{toast('Браузер не сохранил настройки')}}
 let favorites=get('favorites',defaults)
 let routines=get('routines',[
  {name:'Программирование',steps:['code','terminal','projects']},
@@ -51,7 +51,7 @@ let routines=get('routines',[
 const brand='<svg viewBox="0 0 42 36"><rect x="2" y="3" width="38" height="27" rx="7" stroke="currentColor" stroke-width="3" fill="none"/><path d="M15 24h12" stroke="currentColor" stroke-width="3"/></svg><div>IPAD<small>DESKTOP</small></div>'
 all('.brand').forEach(b=>b.innerHTML=brand)
 
-$('nav').innerHTML=[0,8,9,1,2,3,4,5,6,7].map(i=>{const [ico,text]=pages[i];return label(ico,'data-page="'+i+'" aria-label="'+text+'"',text)}).join('')
+$('nav').innerHTML=[0,8,9,1,2,3,4,5,6,7].map(i=>{const [ico,text]=pages[i];return label(ico,'data-page="'+i+'" aria-label="'+text+'" title="'+text+'"',text)}).join('')
 $('#settings').innerHTML=svg('settings')+'<span>Настройки</span>'
 $('#lock').innerHTML=svg('lock')
 $('#find').innerHTML=svg('search')
@@ -76,7 +76,7 @@ function ask(title,desc,fn,action='Подтвердить',danger=false){
 function disconnect(){
  window.panelAI?.reset()
  alive=false;session++;clearTimeout(retry);ws?.close();ws=null;connected=false;state={};finish=paused=0;hadTimer=false
- closeSheet();$('main').hidden=true;$('#view').replaceChildren();$('#gate').hidden=false
+ setNav(false);closeSheet();$('main').hidden=true;$('#view').replaceChildren();$('#gate').hidden=false
 }
 async function api(path,data,file=false){
  const args=data===undefined?{}:{method:file?'PUT':'POST',headers:{'X-Panel':'1'},body:file?data:JSON.stringify(data)}
@@ -150,7 +150,7 @@ async function boot(afterLogin=false){
   }).catch(()=>{})
  }catch(e){
   disconnect()
-  set('#loginError',e.message==='Введите код с ПК'?(afterLogin?'Код принят, но Safari не сохранил сеанс. Проверьте настройки cookie.':''):e.message)
+  set('#loginError',e.message==='Введите код с ПК'?(afterLogin?'Код принят, но браузер не сохранил сеанс. Проверьте настройки cookie.':''):e.message)
  }
 }
 $('#login').onsubmit=async e=>{
@@ -207,7 +207,27 @@ function timerCard(){
 function files(){
  return '<div class="panel transfer"><div class="line"><h2>Обмен файлами</h2><button class="icon" aria-label="Обновить файлы" data-do="refresh">'+svg('refresh-cw')+'</button></div><label class="send">'+svg('upload')+'Отправить на ПК <small>до 512 МБ</small><input id="upload" hidden type="file" multiple></label><div id="progress"></div><div id="list"></div></div>'
 }
+const navToggle=$('#navToggle'), navShell=$('aside')
+const compactNav=matchMedia('(max-width: 715px), (max-width: 950px) and (max-height: 500px)')
+function setNav(open, focus=false){
+ navToggle.setAttribute('aria-expanded',String(open))
+ navShell.classList.toggle('sections-open',open)
+ if(focus){
+  const next=open?$('#sections button[aria-current=page]')||$('#sections button'):navToggle
+  next?.focus()
+ }
+}
+navToggle.onclick=()=>setNav(!navShell.classList.contains('sections-open'),true)
+document.addEventListener('pointerdown',e=>{
+ if(navShell.classList.contains('sections-open')&&!navShell.contains(e.target))setNav(false)
+})
+document.addEventListener('keydown',e=>{
+ if(e.key==='Escape'&&navShell.classList.contains('sections-open'))setNav(false,true)
+})
+compactNav.addEventListener('change',()=>setNav(false))
 function draw(i){
+ if(navShell.classList.contains('sections-open'))setNav(false,navShell.contains(document.activeElement))
+ navToggle.textContent='Разделы · '+pages[i][1]
  const previous=page
  page=i;set('#title',pages[i][1])
  all('nav button').forEach(b=>b.setAttribute('aria-current',i===Number(b.dataset.page)?'page':'false'))
@@ -651,7 +671,7 @@ async function runScene(i){
 }
 function settings(){
  show('settings','Настройки',label('palette','class="soft wide" data-do="themes"','Темы · '+skinList[skinKey][0])+
- '<div class="options">'+(window.panelAI?.settings()||'')+label('layout-grid','data-do="edit"','Быстрый доступ')+label('activity','data-do="stats"','Сведения о ПК')+label('layers-3','data-do="scenes"','Сценарии')+label('log-out','data-do="exit"','Выйти на iPad')+'</div><p>ipad desktop &nbsp; / &nbsp; 1.1.2 · Темы и расположение кнопок хранятся на iPad.</p>')
+ '<div class="options">'+(window.panelAI?.settings()||'')+label('layout-grid','data-do="edit"','Быстрый доступ')+label('activity','data-do="stats"','Сведения о ПК')+label('layers-3','data-do="scenes"','Сценарии')+label('log-out','data-do="exit"','Выйти из панели')+'</div><p>ipad desktop &nbsp; / &nbsp; 1.3.0-beta.1 · Темы и раскладка хранятся в этом браузере.</p>')
 }
 function search(){
  show('search','Найти команду','<input id="query" placeholder="Например, скриншот" type="search"><div class="results"></div>')
@@ -667,7 +687,7 @@ const ops={
  cancel:closeSheet,confirm:()=>{const fn=confirmFn;closeSheet();return fn()},
  stats:()=>show('stats','Сведения о ПК',statBody()),mixer,edit:editFavorites,details,refresh:list,write,
  scenes:()=>{closeSheet();draw(7)},
- obsHelp:()=>show('obs','Запись в OBS','<p>На ПК откройте OBS Studio → Сервис → Настройки сервера WebSocket. Включите сервер и аутентификацию с паролем. Пароль в Safari вводить не нужно.</p><p>Панель обращается к OBS через 127.0.0.1. Оставьте внешние подключения к порту OBS закрытыми. Кнопки появятся после подключения.</p>'),
+ obsHelp:()=>show('obs','Запись в OBS','<p>На ПК откройте OBS Studio → Сервис → Настройки сервера WebSocket. Включите сервер и аутентификацию с паролем. Пароль в браузере вводить не нужно.</p><p>Панель обращается к OBS через 127.0.0.1. Оставьте внешние подключения к порту OBS закрытыми. Кнопки появятся после подключения.</p>'),
  start:()=>act(hadTimer?'pause':'pomo',String(mode)),
  default:()=>{wanted=defaults.slice();choices()},
  saveFav:()=>{favorites=wanted.slice();save('favorites',favorites);closeSheet();draw(0)},
@@ -677,7 +697,7 @@ const ops={
   routines[editId]={name,steps:wanted.slice()};save('routines',routines);closeSheet();draw(7)
  },
  remove:()=>ask('Удалить сценарий?',routines[editId].name,()=>{routines.splice(editId,1);save('routines',routines);draw(7)},'Удалить',true),
- exit:()=>ask('Выйти на iPad?','Для нового входа понадобится код с ПК.',async()=>{await api('/logout',{});disconnect()},'Выйти')
+ exit:()=>ask('Выйти из панели?','Для нового входа понадобится код с ПК.',async()=>{await api('/logout',{});disconnect()},'Выйти')
 }
 $('#find').onclick=search
 $('#lock').onclick=()=>act('lock')
